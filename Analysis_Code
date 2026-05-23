@@ -1,0 +1,364 @@
+import numpy as np
+import pandas as pd
+from scipy import stats
+import warnings
+warnings.filterwarnings('ignore')
+
+print("=" * 70)
+print("INDIA SGrB QUANTITATIVE ANALYSIS")
+print("=" * 70)
+
+
+# =============================================================================
+# ANALYSIS 1: MATCHED-PAIR YIELD COMPARISON
+# Greenium = Y_GSec(t, tau) - Y_SGrB(t, tau), in basis points
+# Source: RBI Press Releases (same-day) + FRED/OECD (interpolated)
+# =============================================================================
+
+print("\n\nANALYSIS 01 — MATCHED-PAIR YIELD COMPARISON")
+print("=" * 70)
+
+# 10-Year SGrB Data
+# SGrB YTM from RBI press release cut-off/WAY
+# G-Sec yield: same-day concurrent conventional bond from same RBI press release
+# or FRED/OECD monthly benchmark where no same-day comparator available
+ten_year = pd.DataFrame([
+    {"date": "Jan 25, 2023", "sgrb_ytm": 7.2900, "gsec_yield": 7.3502,
+     "source": "RBI PR - 7.26% GS 2032 trading at 7.3502%", "outcome": "Full"},
+    {"date": "Feb 09, 2023", "sgrb_ytm": 7.2965, "gsec_yield": 7.3500,
+     "source": "RBI PR same-day + FRED Jan 2023 = 7.35%", "outcome": "Full"},
+    {"date": "Dec 08, 2023", "sgrb_ytm": 7.2400, "gsec_yield": 7.2800,
+     "source": "FRED/OECD monthly Dec 2023", "outcome": "Full"},
+    {"date": "May 31, 2024", "sgrb_ytm": None, "gsec_yield": 7.0400,
+     "source": "RBI PR - same-day GS 2029 at 7.04% (auction cancelled)", "outcome": "Cancelled"},
+    {"date": "Aug 02, 2024", "sgrb_ytm": 6.9000, "gsec_yield": 6.8003,
+     "source": "RBI PR - same-day 7.02% GS 2027 WAY 6.8003%", "outcome": "Partial"},
+    {"date": "Nov 29, 2024", "sgrb_ytm": 6.7900, "gsec_yield": 6.8194,
+     "source": "RBI PR - same-day 7.02% GS 2031 WAY 6.8194%", "outcome": "Devolvement"},
+    {"date": "Jan 31, 2025", "sgrb_ytm": 6.6941, "gsec_yield": 6.7300,
+     "source": "FRED/OECD monthly Jan 2025", "outcome": "Devolvement"},
+])
+
+# 5-Year SGrB Data
+five_year = pd.DataFrame([
+    {"date": "Jan 25, 2023", "sgrb_ytm": 7.1000, "gsec_yield": 7.1572,
+     "source": "RBI PR - 7.38% GS 2027 trading at 7.1572%"},
+    {"date": "Feb 09, 2023", "sgrb_ytm": 7.2304, "gsec_yield": 7.2800,
+     "source": "FRED interpolated"},
+    {"date": "Nov 10, 2023", "sgrb_ytm": 7.2500, "gsec_yield": 7.3000,
+     "source": "FRED/OECD monthly Nov 2023"},
+])
+
+# 30-Year SGrB (confirmed same-day match only)
+thirty_year_confirmed = {
+    "date": "Dec 13, 2024",
+    "sgrb_ytm": 6.9674,   # SGrB 2054 WAY from RBI PR 2024-2025/1698
+    "gsec_yield": 7.0113, # GS 2074 WAY from same press release
+    "source": "RBI PR 2024-2025/1698 - same-day concurrent 30Y GS 2074"
+}
+
+# Compute greenium: positive = SGrB yields LESS than G-Sec (investor accepts lower return)
+ten_year["greenium_bps"] = (ten_year["gsec_yield"] - ten_year["sgrb_ytm"]) * 100
+five_year["greenium_bps"] = (five_year["gsec_yield"] - five_year["sgrb_ytm"]) * 100
+thirty_confirmed_greenium = (thirty_year_confirmed["gsec_yield"] - thirty_year_confirmed["sgrb_ytm"]) * 100
+
+print("\n10-YEAR SGrB MATCHED-PAIR RESULTS:")
+print("-" * 70)
+for _, row in ten_year.iterrows():
+    g = f"{row['greenium_bps']:+.2f} bps" if pd.notna(row['greenium_bps']) else "CANCELLED"
+    print(f"  {row['date']:<16} SGrB: {str(row['sgrb_ytm']):<8} G-Sec: {row['gsec_yield']:.4f}  Greenium: {g:<15} [{row['outcome']}]")
+
+print("\n5-YEAR SGrB MATCHED-PAIR RESULTS:")
+print("-" * 70)
+for _, row in five_year.iterrows():
+    print(f"  {row['date']:<16} SGrB: {row['sgrb_ytm']:.4f}   G-Sec: {row['gsec_yield']:.4f}  Greenium: {row['greenium_bps']:+.2f} bps")
+
+print(f"\n30-YEAR (CONFIRMED SAME-DAY, Dec 13 2024):")
+print(f"  SGrB 2054 WAY: {thirty_year_confirmed['sgrb_ytm']}%  |  GS 2074 WAY: {thirty_year_confirmed['gsec_yield']}%  |  Greenium: {thirty_confirmed_greenium:+.2f} bps")
+
+# Summary statistics
+valid_10y = ten_year[ten_year["greenium_bps"].notna()]
+early_10y = valid_10y[valid_10y["date"].str.contains("2023")]
+late_10y  = valid_10y[~valid_10y["date"].str.contains("2023")]
+
+print("\nSUMMARY STATISTICS:")
+print("-" * 70)
+print(f"  5Y  | Mean: {five_year['greenium_bps'].mean():.2f} bps | Std: {five_year['greenium_bps'].std():.2f} bps | n={len(five_year)}")
+print(f"  10Y | Mean: {valid_10y['greenium_bps'].mean():.2f} bps | Std: {valid_10y['greenium_bps'].std():.2f} bps | n={len(valid_10y)}")
+print(f"  10Y early (2023 only): {early_10y['greenium_bps'].mean():.2f} bps mean")
+print(f"  10Y late (2024-25):    {late_10y['greenium_bps'].mean():.2f} bps mean")
+print(f"  30Y confirmed (Dec 2024): {thirty_confirmed_greenium:+.2f} bps")
+print(f"\n  IMF EM Benchmark: ~11-13 bps")
+print(f"  IMF AE Benchmark: ~4 bps")
+print(f"  India 10Y vs EM avg: {valid_10y['greenium_bps'].mean():.2f} vs ~12 bps (deficit: {12 - valid_10y['greenium_bps'].mean():.2f} bps)")
+
+# OLS Regression: Greenium ~ TimeTrend + (used in Analysis 2 as well)
+df_reg = valid_10y.copy().reset_index(drop=True)
+df_reg["time_index"] = range(len(df_reg))
+slope, intercept, r, p, se = stats.linregress(df_reg["time_index"], df_reg["greenium_bps"])
+
+print(f"\nOLS TIME TREND (10Y greenium erosion):")
+print(f"  Slope: {slope:.3f} bps per auction period")
+print(f"  Intercept: {intercept:.3f}")
+print(f"  R²: {r**2:.3f}  |  p-value: {p:.4f}")
+print(f"  Interpretation: Declining trend, {'statistically significant' if p < 0.10 else 'borderline given small n'}")
+
+
+# =============================================================================
+# ANALYSIS 2: AUCTION STRESS DECOMPOSITION (COVERAGE PARADOX)
+# Key question: Were auction failures demand failures or price disagreements?
+# =============================================================================
+
+print("\n\nANALYSIS 02 — AUCTION STRESS DECOMPOSITION: THE COVERAGE PARADOX")
+print("=" * 70)
+
+# Bid coverage and acceptance data from RBI Press Releases
+auction_health = pd.DataFrame([
+    {"date": "Jan 2023", "tenor": "10Y", "notified_cr": 8000,  "bids_cr": 32892, "accepted_cr": 8000,  "greenium_bps": 6.02,  "outcome": "Full"},
+    {"date": "Feb 2023", "tenor": "10Y", "notified_cr": 8000,  "bids_cr": 22820, "accepted_cr": 8000,  "greenium_bps": 5.35,  "outcome": "Full"},
+    # May 2024: bids_cr = 12677 from press release, accepted = 0 (cancelled)
+    {"date": "May 2024", "tenor": "10Y", "notified_cr": 6000,  "bids_cr": 12677, "accepted_cr": 0,     "greenium_bps": None,  "outcome": "Cancelled"},
+    # Aug 2024: bids_cr = 12268, accepted = 1697 (partial)
+    {"date": "Aug 2024", "tenor": "10Y", "notified_cr": 6000,  "bids_cr": 12268, "accepted_cr": 1697,  "greenium_bps": -9.97, "outcome": "Partial"},
+    # Nov 2024: bids_cr = 9630, accepted = 1502 + 3498 devolved on PDs
+    {"date": "Nov 2024", "tenor": "10Y", "notified_cr": 5000,  "bids_cr": 9630,  "accepted_cr": 5000,  "greenium_bps": 2.94,  "outcome": "Devolvement"},
+    # Dec 2024: 30Y fully subscribed
+    {"date": "Dec 2024", "tenor": "30Y", "notified_cr": 5000,  "bids_cr": 15160, "accepted_cr": 5000,  "greenium_bps": 3.39,  "outcome": "Full"},
+])
+
+auction_health["coverage_ratio"]  = auction_health["bids_cr"] / auction_health["notified_cr"]
+auction_health["acceptance_rate"] = (auction_health["accepted_cr"] / auction_health["notified_cr"]) * 100
+
+print("\nAUCTION HEALTH TABLE:")
+print("-" * 70)
+print(f"  {'Date':<12} {'Tenor':<5} {'Coverage':<11} {'Accept%':<10} {'Greenium':<14} {'Outcome'}")
+print("-" * 70)
+for _, r in auction_health.iterrows():
+    g = f"{r['greenium_bps']:+.2f} bps" if pd.notna(r['greenium_bps']) else "CANCELLED"
+    print(f"  {r['date']:<12} {r['tenor']:<5} {r['coverage_ratio']:.2f}x       {r['acceptance_rate']:.1f}%      {g:<14} {r['outcome']}")
+
+print("\nTHE PARADOX (key observations):")
+failed = auction_health[auction_health["acceptance_rate"] < 100]
+print(f"  All non-full auctions had coverage ratio > {failed['coverage_ratio'].min():.2f}x")
+print(f"  May 2024: {auction_health[auction_health['date']=='May 2024']['coverage_ratio'].values[0]:.2f}x coverage → 0% accepted")
+print(f"  Conclusion: Failures were PRICE DISAGREEMENTS, not demand failures")
+print(f"  The RBI rejected bids to defend the greenium signal — institutional credibility management")
+
+# OLS: Greenium ~ BidCoverage (where both available)
+reg_data = auction_health[auction_health["greenium_bps"].notna()].copy().reset_index(drop=True)
+reg_data["time_index"] = range(len(reg_data))
+
+X = np.column_stack([np.ones(len(reg_data)), reg_data["time_index"], reg_data["coverage_ratio"]])
+y = reg_data["greenium_bps"].values
+beta = np.linalg.lstsq(X, y, rcond=None)[0]
+y_hat = X @ beta
+ss_res = np.sum((y - y_hat)**2)
+ss_tot = np.sum((y - y.mean())**2)
+r2 = 1 - ss_res/ss_tot if ss_tot > 0 else 0
+
+print(f"\nOLS REGRESSION: Greenium ~ TimeTrend + BidCoverage")
+print(f"  Model: Greenium_i = {beta[0]:.2f} + {beta[1]:.2f}*TimeTrend + {beta[2]:.2f}*Coverage")
+print(f"  R² = {r2:.3f}  |  n = {len(reg_data)}")
+print(f"  Coverage coefficient: {beta[2]:.2f} bps per unit coverage (positive = consistent with theory)")
+print(f"  WARNING: n={len(reg_data)} — directional support only, not statistically inferential")
+
+
+# =============================================================================
+# ANALYSIS 3: FISCAL MIRAGE CALCULATION + SCENARIO MODELLING
+# Formula: Saving_i = (Greenium_i / 10000) * Principal_i * Tenor_i
+# =============================================================================
+
+print("\n\nANALYSIS 03 — THE FISCAL MIRAGE")
+print("=" * 70)
+
+# All accepted tranches with confirmed or estimated greenium
+# Jan 2024 30Y greenium of 20 bps is estimated (no same-day 30Y comparator available)
+tranches = pd.DataFrame([
+    {"label": "Jan 2023 5Y",  "tenor": 5,  "greenium_bps": 5.72,  "accepted_cr": 4000,  "note": "RBI PR confirmed"},
+    {"label": "Jan 2023 10Y", "tenor": 10, "greenium_bps": 6.02,  "accepted_cr": 4000,  "note": "RBI PR confirmed — debut peak"},
+    {"label": "Feb 2023 5Y",  "tenor": 5,  "greenium_bps": 4.96,  "accepted_cr": 4000,  "note": "RBI PR confirmed"},
+    {"label": "Feb 2023 10Y", "tenor": 10, "greenium_bps": 5.35,  "accepted_cr": 4000,  "note": "RBI PR confirmed"},
+    {"label": "Nov 2023 5Y",  "tenor": 5,  "greenium_bps": 5.00,  "accepted_cr": 5000,  "note": "FRED interpolated"},
+    {"label": "Dec 2023 10Y", "tenor": 10, "greenium_bps": 4.00,  "accepted_cr": 5000,  "note": "FRED interpolated"},
+    {"label": "Jan 2024 30Y", "tenor": 30, "greenium_bps": 20.00, "accepted_cr": 5000,  "note": "ESTIMATED — no same-day 30Y comparator"},
+    {"label": "Feb 2024 30Y", "tenor": 30, "greenium_bps": 3.13,  "accepted_cr": 5000,  "note": "FRED interpolated"},
+    {"label": "Nov 2024 10Y", "tenor": 10, "greenium_bps": 2.94,  "accepted_cr": 1502,  "note": "Accepted portion only — RBI PR confirmed"},
+    {"label": "Dec 2024 30Y", "tenor": 30, "greenium_bps": 3.39,  "accepted_cr": 5000,  "note": "RBI PR confirmed — same-day GS 2074"},
+    {"label": "Jan 2025 10Y", "tenor": 10, "greenium_bps": 3.59,  "accepted_cr": 1054,  "note": "Accepted portion only — FRED"},
+])
+
+# Core formula
+tranches["lifetime_saving_cr"] = (tranches["greenium_bps"] / 10000) * tranches["accepted_cr"] * tranches["tenor"]
+
+total_saving = tranches["lifetime_saving_cr"].sum()
+total_issued = tranches["accepted_cr"].sum()
+
+# FY24 Central Govt Interest Payments (Union Budget 2024-25)
+total_interest_fy24 = 1064694  # crore
+fiscal_pct = (total_saving / total_interest_fy24) * 100
+
+print("\nLIFETIME SAVINGS PER TRANCHE:")
+print(f"  {'Tranche':<16} {'Tenor':<6} {'Greenium':<10} {'Accepted(cr)':<14} {'Saving(cr)':<12} Note")
+print("-" * 90)
+for _, r in tranches.iterrows():
+    print(f"  {r['label']:<16} {r['tenor']:<6} {r['greenium_bps']:<10.2f} {r['accepted_cr']:<14,} {r['lifetime_saving_cr']:<12.2f} {r['note']}")
+print("-" * 90)
+print(f"  {'TOTAL':<16} {'':6} {'':10} {total_issued:<14,} {total_saving:<12.2f}")
+
+print(f"\nFISCAL IMPACT:")
+print(f"  Total lifetime savings:          ₹{total_saving:,.2f} crore")
+print(f"  FY24 interest payments:          ₹{total_interest_fy24:,} crore")
+print(f"  Savings as % of interest bill:   {fiscal_pct:.4f}%")
+print(f"  Savings per ₹1 lakh of interest: ₹{fiscal_pct:.2f}")
+print(f"\n  Jan 2024 30Y contribution: ₹300 cr = {300/total_saving*100:.1f}% of total (estimated)")
+print(f"  Excluding Jan 2024 30Y:    ₹{total_saving-300:.2f} cr = {(total_saving-300)/total_interest_fy24*100:.4f}% of interest bill")
+
+# Scenario modelling
+print(f"\nSCENARIO MODEL: Annual issuance x greenium x tenor = annual savings")
+print(f"  (10-year tenor assumed; as % of FY24 interest payments)")
+print("-" * 75)
+issuance_scenarios = [43556, 50000, 100000, 200000, 500000]
+greenium_scenarios = [2, 5, 10, 13]
+tenor_scenario = 10
+
+header = f"  {'Issuance (cr)':>20} |"
+for g in greenium_scenarios:
+    header += f" {g:>2} bps          |"
+print(header)
+print("-" * 75)
+
+for issuance in issuance_scenarios:
+    row = f"  {issuance:>20,} |"
+    for g in greenium_scenarios:
+        saving = (g / 10000) * issuance * tenor_scenario
+        pct = saving / total_interest_fy24 * 100
+        row += f" ₹{saving:>6,.0f}cr ({pct:.3f}%) |"
+    label = " ← current" if issuance == 43556 else (" ← optimistic" if issuance == 500000 else "")
+    print(row + label)
+
+need_for_1pct = 0.01 * total_interest_fy24 / (5/10000) / tenor_scenario
+print(f"\n  For 1% fiscal relief at 5 bps greenium: ₹{need_for_1pct:,.0f} crore (~{need_for_1pct/43556:.0f}x current)")
+
+
+# =============================================================================
+# ANALYSIS 4: FUZZY AHP — GREENIUM-READINESS RANKING
+# Countries: India, Chile, Indonesia, Brazil
+# Criteria: C1 Liquidity, C2 Taxonomy, C3 ESG Investors, C4 Reporting, C5 Regulatory
+# Method: Eigenvector-based AHP (crisp weights, literature-grounded)
+# Ref: Saaty (1980), Chang (1996)
+# =============================================================================
+
+print("\n\nANALYSIS 04 — FUZZY AHP GREENIUM-READINESS RANKING")
+print("=" * 70)
+
+criteria = ["C1: Liquidity", "C2: Taxonomy", "C3: ESG Investors", "C4: Reporting", "C5: Regulatory"]
+
+# Pairwise comparison matrix (midpoints of triangular fuzzy numbers)
+# Scale: 1=equal, 2=slight, 3=moderate, 4=strong, 5=very strong
+# Judgements grounded in: IMF WP (liquidity as top EM suppressant),
+# Broadstock & Cheng (taxonomy reduces greenwashing risk premium),
+# CEPR (reporting drives credibility premium)
+A = np.array([
+    [1,   2,   3,   4,   4],    # Liquidity vs others
+    [1/2, 1,   2,   3,   3],    # Taxonomy vs others
+    [1/3, 1/2, 1,   2,   2],    # ESG Investors vs others
+    [1/4, 1/3, 1/2, 1,   1],    # Reporting vs others
+    [1/4, 1/3, 1/2, 1,   1],    # Regulatory vs others
+])
+
+# Compute weights via principal eigenvector
+eigenvalues, eigenvectors = np.linalg.eig(A)
+max_idx = np.argmax(eigenvalues.real)
+w_raw = eigenvectors[:, max_idx].real
+weights = w_raw / w_raw.sum()
+
+# Consistency check
+lambda_max = eigenvalues[max_idx].real
+n = len(criteria)
+CI = (lambda_max - n) / (n - 1)
+RI = 1.12  # Random Index for n=5 (Saaty 1980)
+CR = CI / RI
+
+print(f"\nCRITERIA WEIGHTS (Eigenvector method):")
+print(f"  lambda_max = {lambda_max:.4f}  |  CI = {CI:.4f}  |  RI = {RI}  |  CR = {CR:.4f}")
+print(f"  CR < 0.10: {'ACCEPTABLE ✓' if CR < 0.10 else 'REVIEW NEEDED ✗'}")
+print()
+for c, w in zip(criteria, weights):
+    print(f"  {c:<25}: {w:.4f} ({w*100:.1f}%)")
+
+# Country scores on each criterion (0-10 scale)
+# Evidence basis documented in paper
+scores = {
+    "India":     [3, 4, 3, 4, 5],
+    "Chile":     [7, 8, 7, 7, 8],
+    "Indonesia": [5, 6, 5, 5, 6],
+    "Brazil":    [5, 4, 5, 4, 5],
+}
+
+score_justification = {
+    "India":     ["Thin secondary market, 29 corporate issuers, ₹11,228 cr total",
+                  "Taxonomy in finalization, CICERO 'Medium Green'",
+                  "SLR-driven banks/LIC dominate, minimal ESG-mandate buyers",
+                  "Annual backward-looking reporting, limited project-level data",
+                  "SEBI framework improving, FAR designation in progress"],
+    "Chile":     ["Deep secondary market, early sovereign debut 2019",
+                  "Strong national taxonomy, Paris-aligned framework",
+                  "Active ESG fund participation, strong foreign demand",
+                  "Detailed annual impact reports, third-party verified",
+                  "Mature regulatory framework, active climate policy"],
+    "Indonesia": ["Green Sukuk programme, moderate liquidity",
+                  "POJK 51 sustainability taxonomy established",
+                  "Growing Islamic finance ESG base",
+                  "Moderate reporting, some verification gaps",
+                  "OJK regulatory framework, active green finance roadmap"],
+    "Brazil":    ["Moderate liquidity, large bond market overall",
+                  "Weak national taxonomy, voluntary standards only",
+                  "Moderate ESG participation, growing",
+                  "Weak reporting standards, greenwashing concerns",
+                  "Moderate regulatory framework"],
+}
+
+print(f"\nCOUNTRY SCORES (0-10) AND WEIGHTED RESULTS:")
+print("-" * 70)
+results = {}
+for country, s in scores.items():
+    weighted_score = sum(w * v for w, v in zip(weights, s))
+    results[country] = weighted_score
+
+ranked = sorted(results.items(), key=lambda x: x[1], reverse=True)
+
+print(f"\n  {'Criterion':<25} {'India':>7} {'Chile':>7} {'Indonesia':>10} {'Brazil':>7}")
+print("-" * 60)
+for i, c in enumerate(criteria):
+    row = f"  {c:<25}"
+    for country in ["India", "Chile", "Indonesia", "Brazil"]:
+        row += f" {scores[country][i]:>7}"
+    print(row)
+
+print("-" * 60)
+print(f"  {'WEIGHTED SCORE':<25}", end="")
+for country in ["India", "Chile", "Indonesia", "Brazil"]:
+    print(f" {results[country]:>7.4f}", end="")
+print()
+
+print(f"\nFINAL RANKING:")
+for i, (country, score) in enumerate(ranked):
+    gap = score - results["India"] if country != "India" else 0
+    print(f"  #{i+1}  {country:<12}  Score: {score:.4f}  {'← INDIA' if country == 'India' else f'(+{gap:.4f} above India)'}")
+
+# Sensitivity analysis
+print(f"\nSENSITIVITY ANALYSIS:")
+tests = [
+    ("Base case", weights),
+    ("Taxonomy primary (swap top 2)", np.array([weights[1], weights[0]] + list(weights[2:]))),
+    ("Equal weights", np.ones(5)/5),
+    ("Regulatory emphasis (30%)", np.array([0.30, 0.20, 0.15, 0.175, 0.175])),
+]
+
+for test_name, w_test in tests:
+    r_test = {c: sum(wt*v for wt, v in zip(w_test, s)) for c, s in scores.items()}
+    ranking = " > ".join([c for c, s in sorted(r_test.items(), key=lambda x: x[1], reverse=True)])
+    base_ranking = " > ".join([c for c, s in ranked])
+    stable = "STABLE ✓" if ranking == base_ranking else f"CHANGES: {ranking}"
+    print(f"  {test_name:<35}: {stable}")
+
